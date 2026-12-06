@@ -7,6 +7,12 @@ de victoria; ver «Lo que no prueba»)
 Solo se publican cifras agregadas sobre las diez cazoletas. Los datos, el catálogo y las salidas
 por cazoleta quedan fuera del repositorio.
 
+> **Corregido el 2026-12-06** (ver «Corrección», al final). El catálogo incluía dos fallas con
+> calor que no son hielo, y 12 de las 18 detenciones de prueba son **un solo episodio**: todas
+> las cazoletas detenidas en la misma fila. Contado por episodio, el Kalman detecta en la primera
+> hora 1 de 4 y un lineal blanqueado los 4. **La lectura 3 no se sostiene.** Las cifras de abajo
+> quedan como se publicaron.
+
 ## Qué se corrió
 
 - **Torre:** cinco alturas con un par de cazoletas cada una (diez cazoletas) y un ultrasónico
@@ -77,3 +83,57 @@ promedio por cazoleta, en filas de prueba fuera de todo evento (±6 h). Autocorr
 
 El paso siguiente es fijar en el README un criterio v5 para datos reales y correrlo una sola
 vez en una torre que todavía no se haya mirado.
+
+## Corrección (2026-12-06)
+
+Una revisión del catálogo contra el análisis de las detenciones encontró dos problemas.
+
+1. **Dos de las 18 detenciones de prueba son fallas, no hielo.** Una cazoleta detenida durante
+   días con 9 a 14 °C y viento. El control de calidad marca igual una cazoleta detenida por
+   hielo que una rota, y el catálogo las tomaba todas.
+2. **Las detenciones no son independientes.** 12 de las 18 son un mismo episodio: las diez
+   cazoletas pasan de ~6 m/s al offset en una sola fila de 10 min, cerca de 0 °C y con humedad
+   saturada, mientras el ultrasónico sigue en ~6 m/s. **No hay frenado previo**: en la fila
+   anterior la cazoleta marca más que el ultrasónico. Quedan **4 episodios de hielo** en la
+   prueba.
+
+`scripts/diag_real_pair.py` ahora filtra el catálogo (calma, calor y `--exclude`) y cuenta
+episodios (`--events-episode-col`). Se corrió de nuevo con las mismas reglas de los métodos, la
+referencia ultrasónica y la sonda de temperatura alta, excluyendo las fallas conocidas. La
+referencia o la sonda pueden no ser las de la corrida original, así que las cifras por cazoleta
+no se comparan una a una con la tabla de arriba.
+
+### Cifras corregidas, con el ultrasónico de referencia
+
+Prueba: 16 detenciones de las diez cazoletas, en **4 episodios**. Detectadas y alarmas previas:
+cazoletas (episodios distintos). Falsas alarmas: promedio por cazoleta. Autocorrelación: mediana.
+
+| Método | Detectadas | En la 1.ª hora | Alarma en las 6 h previas | Falsas / 30 d, cálidas | Falsas / 30 d, frías | Autocorr. 10 min |
+|---|---:|---:|---:|---:|---:|---:|
+| identidad | 6 (1) | 2 (1) | 4 (1) | 1,14 | 2,39 | 0,89 |
+| identidad + bl | 7 (4) | 6 (**4**) | 9 (1) | 2,01 | 3,67 | −0,03 |
+| recta fija | 11 (1) | 5 (1) | 4 (1) | 2,52 | 5,54 | 0,90 |
+| recta fija + bl | 6 (3) | 4 (2) | 9 (1) | 3,00 | 4,49 | −0,03 |
+| OLS móvil | 10 (1) | 3 (1) | 4 (1) | 1,68 | 3,92 | 0,88 |
+| OLS móvil + bl | 8 (3) | 4 (2) | 9 (1) | 1,63 | 3,84 | −0,03 |
+| Kalman | 9 (1) | 9 (**1**) | 3 (1) | 2,25 | 3,13 | 0,17 |
+| Kalman + bl | 6 (1) | 6 (1) | 6 (1) | 2,20 | 3,30 | 0,02 |
+
+Con la gemela de referencia, la regla de la mitad del evento con la referencia ≥ 3 m/s deja solo
+4 detenciones de prueba: en las demás la gemela también estaba detenida. Ningún método da
+alarmas en las 6 h previas.
+
+### Lectura corregida
+
+1. **Las 9 detecciones en la primera hora del Kalman son el episodio simultáneo.** En los otros
+   tres no detecta en la primera hora. Los lineales blanqueados detectan 2 a 4 de los 4
+   episodios.
+2. **Nadie avisa antes.** Todos los métodos tienen alarmas previas en un solo episodio, el mismo,
+   y con 2 a 6 falsas alarmas frías cada 30 días eso es compatible con el azar.
+3. **Las falsas alarmas frías del Kalman ya no son las menores** (3,1 contra 2,4 de la identidad
+   sin blanquear).
+4. **Se mantienen** la autocorrelación alta de los lineales (0,88–0,90 a 10 min) y que el
+   Kalman la baja (0,17).
+5. **Detectar la detención en el acto no prueba nada.** Una cazoleta detenida queda en el offset
+   con desvío 0, y una regla trivial la marca en la primera fila. El valor está en avisar antes,
+   y con 4 episodios no hay con qué juzgarlo.
