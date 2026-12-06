@@ -1,5 +1,8 @@
 # investigacion-anemometria-kalman
 
+> **Resultado (2026-12-06):** en el banco sintético, el Kalman **no vence** a los métodos
+> lineales; empata con la OLS móvil. Ver [`docs/resultados-sintetico.md`](docs/resultados-sintetico.md).
+
 ¿Un filtro de Kalman detecta antes que los métodos lineales el frenado de una cazoleta,
 comparándola con su gemela del mismo par redundante?
 
@@ -82,7 +85,8 @@ corre el análisis, y aquí solo se suben cifras agregadas, si se decide publica
 
 ```
 src/kalmanrepro/   common.py (interfaz), baselines.py, kalman.py, detection.py, synthetic.py
-scripts/           bench_synthetic.py
+scripts/           bench_synthetic.py, diag_cold_false_alarms.py
+docs/              resultados-sintetico.md
 tests/
 results/metrics/
 ```
