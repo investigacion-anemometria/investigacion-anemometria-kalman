@@ -8,7 +8,8 @@ Modelo para un par redundante de cazoletas ``a`` (regresora) y ``b`` (respuesta)
     R[t] = s0² + (s1 · v_a[t])²
 
 La versión lineal fija es el caso ``q_alpha = q_beta = 0``. Los hiperparámetros
-``(q_alpha, q_beta, s0, s1)`` se estiman por máxima verosimilitud sobre el tramo de ajuste.
+``(q_alpha, q_beta, s0, s1)`` se estiman por máxima verosimilitud **truncada** (``common.
+truncated_nll``) sobre el tramo de ajuste, recorriéndolo con la misma puerta que en la prueba.
 
 Puerta de innovaciones (``common.Gate``): si ``|z| > gate`` el filtro predice pero no
 actualiza, para que el estado no aprenda la frenada. Si la puerta rechazó demasiadas filas en
@@ -26,7 +27,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import minimize
 
-from .common import MIN_SPEED, Gate, Prediction, valid_rows
+from .common import MIN_SPEED, Gate, Prediction, robust_line, truncated_nll
 
 
 @dataclass
@@ -86,13 +87,6 @@ def _kf_pass(va, vb, p: KFParams, x0, P0, gate: Gate | None = None, reset=(1e-3,
     return pred, var, alpha_hist, beta_hist
 
 
-def _nll(pred, var, vb):
-    ok = np.isfinite(pred) & np.isfinite(vb)
-    e = vb[ok] - pred[ok]
-    s = var[ok]
-    return 0.5 * float(np.sum(np.log(s) + e * e / s)) / max(ok.sum(), 1)
-
-
 class KalmanTVR:
     """Kalman de regresión variable con puerta de innovaciones."""
 
@@ -107,13 +101,9 @@ class KalmanTVR:
         self.P0 = None
 
     def fit(self, va, vb):
-        ok = valid_rows(va, vb)
-        X = np.column_stack([va[ok], np.ones(ok.sum())])
-        coef, *_ = np.linalg.lstsq(X, vb[ok], rcond=None)
-        self.x0 = coef
+        slope, icpt, s0, s1 = robust_line(va, vb)
+        self.x0 = [slope, icpt]
         self.P0 = [[1e-4, 0.0], [0.0, 1e-3]]
-        res = vb[ok] - X @ coef
-        sd = float(np.std(res))
 
         def unpack(theta):
             if self.fixed_coefs:
@@ -121,14 +111,21 @@ class KalmanTVR:
             return KFParams(*np.exp(theta))
 
         def objective(theta):
-            pred, var, *_ = _kf_pass(va, vb, unpack(theta), self.x0, self.P0)
-            return _nll(pred, var, vb)
+            pred, var, *_ = _kf_pass(va, vb, unpack(theta), self.x0, self.P0,
+                                     gate=Gate(self.gate, max_rejected=self.gate_max))
+            return truncated_nll(vb - pred, var, self.gate)
 
-        start = [math.log(sd / 2), math.log(0.01)]
-        if not self.fixed_coefs:
-            start = [math.log(1e-8), math.log(1e-7)] + start
-        best = minimize(objective, start, method="Nelder-Mead",
-                        options={"xatol": 1e-2, "fatol": 1e-5, "maxiter": 400})
+        noise = [math.log(max(s0, 1e-3)), math.log(max(s1, 1e-4))]
+        starts = [noise] if self.fixed_coefs else [
+            [math.log(1e-10), math.log(1e-9)] + noise,
+            [math.log(1e-7), math.log(1e-6)] + noise,
+        ]
+        best = None
+        for start in starts:
+            r = minimize(objective, start, method="Nelder-Mead",
+                         options={"xatol": 1e-2, "fatol": 1e-5, "maxiter": 400})
+            if best is None or r.fun < best.fun:
+                best = r
         self.params = unpack(best.x)
         self.opt_ = {"nll": float(best.fun), "nit": int(best.nit), "success": bool(best.success)}
         return self

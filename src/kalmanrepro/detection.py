@@ -1,8 +1,12 @@
-"""Detección común a todos los métodos: CUSUM bilateral sobre ``z = (v_b − pred) / sd``.
+"""Detección común a todos los métodos: CUSUM bilateral de Page sobre ``z = (v_b − pred) / sd``.
+
+Cada vez que la estadística supera ``h`` se emite una señal y el CUSUM **se reinicia a cero**.
+Sin reinicio, una frenada deja la estadística en cientos y tarda semanas en bajar, y la frenada
+siguiente queda tapada. Las señales a menos de una hora entre sí forman un **episodio**.
 
 El umbral ``h`` se calibra **por método** para que en las filas cálidas del tramo de ajuste
-haya la misma tasa de falsas alarmas (por defecto, un episodio cada 30 días). Así se comparan
-métodos con la misma tolerancia a falsas alarmas, no con el mismo número mágico.
+haya la misma tasa de episodios (por defecto, uno cada 30 días). Así se comparan métodos con la
+misma tolerancia a falsas alarmas, no con el mismo número mágico.
 """
 
 from __future__ import annotations
@@ -13,20 +17,24 @@ import pandas as pd
 PER_DAY = 144
 
 
-def cusum(z: np.ndarray, k: float = 0.5) -> np.ndarray:
-    """Máximo de los dos CUSUM. Una fila sin ``z`` conserva el valor anterior."""
+def signals(z: np.ndarray, h: float, k: float = 0.5) -> np.ndarray:
+    """Señales del CUSUM bilateral con reinicio. Una fila sin ``z`` no cambia el estado."""
     up = down = 0.0
-    out = np.empty(len(z))
+    out = np.zeros(len(z), dtype=bool)
     for i, v in enumerate(z):
-        if v == v:
-            up = max(0.0, up + v - k)
-            down = max(0.0, down - v - k)
-        out[i] = max(up, down)
+        if v != v:
+            continue
+        up = max(0.0, up + v - k)
+        down = max(0.0, down - v - k)
+        if up > h or down > h:
+            out[i] = True
+            up = down = 0.0
     return out
 
 
 def episodes(flag: np.ndarray, merge_gap: int = 6) -> list[tuple[int, int]]:
-    """Corridas de ``True`` como ``(inicio, fin_exclusivo)``, uniendo huecos cortos."""
+    """Corridas de ``True`` como ``(inicio, fin_exclusivo)``, uniendo huecos de hasta
+    ``merge_gap`` filas."""
     idx = np.flatnonzero(flag)
     if len(idx) == 0:
         return []
@@ -41,44 +49,43 @@ def episodes(flag: np.ndarray, merge_gap: int = 6) -> list[tuple[int, int]]:
     return runs
 
 
-def false_alarm_rate(stat, h, mask) -> float:
-    """Episodios de alarma que empiezan en ``mask``, por cada 30 días de ``mask``."""
-    eps = [s for s, _ in episodes(stat > h) if mask[s]]
+def false_alarm_rate(sig: np.ndarray, mask: np.ndarray) -> float:
+    """Episodios que empiezan en ``mask``, por cada 30 días de ``mask``."""
+    eps = [s for s, _ in episodes(sig) if mask[s]]
     days = mask.sum() / PER_DAY
     return 30.0 * len(eps) / days if days > 0 else np.nan
 
 
-def calibrate(stat, mask, target_per_30d: float = 1.0) -> float:
-    """Menor ``h`` cuya tasa de falsas alarmas en ``mask`` no supera el objetivo."""
-    finite = stat[mask & np.isfinite(stat)]
-    hi = float(np.max(finite)) + 1e-6 if len(finite) else 1.0
-    lo = 0.0
-    for _ in range(40):
+def calibrate(z: np.ndarray, mask: np.ndarray, target_per_30d: float = 1.0,
+              k: float = 0.5) -> float:
+    """Menor ``h`` cuya tasa de episodios en ``mask`` no supera el objetivo."""
+    lo, hi = 0.0, 1.0
+    while false_alarm_rate(signals(z, hi, k), mask) > target_per_30d and hi < 1e6:
+        lo, hi = hi, hi * 2
+    for _ in range(30):
         mid = 0.5 * (lo + hi)
-        if false_alarm_rate(stat, mid, mask) > target_per_30d:
+        if false_alarm_rate(signals(z, mid, k), mask) > target_per_30d:
             lo = mid
         else:
             hi = mid
     return hi
 
 
-def score_events(stat, h, events: pd.DataFrame, lo: int, hi: int) -> pd.DataFrame:
-    """Para cada evento con inicio en ``[lo, hi)``: si hubo alarma y con qué demora.
+def score_events(sig: np.ndarray, events: pd.DataFrame, lo: int, hi: int) -> pd.DataFrame:
+    """Para cada evento con inicio en ``[lo, hi)``: si hubo aviso y con qué demora.
 
-    Demora en horas desde el comienzo de la rampa. Detectar es que la alarma **se encienda**
-    dentro del evento; si ya estaba encendida al empezar, no cuenta.
+    Detectar es que **empiece un episodio** dentro del evento; un episodio que ya venía de
+    antes no cuenta. Demora en horas desde el comienzo de la rampa.
     """
-    alarm = stat > h
-    # Solo cuentan los encendidos: una alarma que ya sonaba antes del evento no lo detecta.
-    rising = alarm & ~np.concatenate([[False], alarm[:-1]])
+    starts = np.array([s for s, _ in episodes(sig)], dtype=int)
     rows = []
     for ev in events.itertuples():
         if not (lo <= ev.onset < hi):
             continue
-        hit = np.flatnonzero(rising[ev.onset:ev.end])
-        detected = len(hit) > 0
-        delay = hit[0] / 6.0 if detected else np.nan
-        before_stop = detected and ev.onset + hit[0] < ev.stop
-        rows.append({"onset": ev.onset, "detected": detected, "delay_h": delay,
-                     "before_stop": bool(before_stop), "cup": ev.cup})
+        inside = starts[(starts >= ev.onset) & (starts < ev.end)]
+        detected = len(inside) > 0
+        first = int(inside[0]) if detected else None
+        rows.append({"onset": ev.onset, "detected": detected,
+                     "delay_h": (first - ev.onset) / 6.0 if detected else np.nan,
+                     "before_stop": bool(detected and first < ev.stop), "cup": ev.cup})
     return pd.DataFrame(rows)

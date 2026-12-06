@@ -1,7 +1,7 @@
 """Banco sintético: Kalman contra métodos lineales (ver README, «Criterio»).
 
 Uso:
-    python scripts/bench_synthetic.py [--seeds 10] [--days 365] [--out results/metrics/bench_synthetic_v1.json]
+    python scripts/bench_synthetic.py [--seeds 10] [--days 365] [--severity normal|leve]
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import pandas as pd
 
 from kalmanrepro import METHODS
 from kalmanrepro.common import valid_rows
-from kalmanrepro.detection import calibrate, cusum, false_alarm_rate, score_events
+from kalmanrepro.detection import calibrate, false_alarm_rate, score_events, signals
 from kalmanrepro.synthetic import SCENARIOS, generate
 
 TRAIN_FRAC = 0.4
@@ -25,8 +25,8 @@ FA_TARGET = 1.0      # falsas alarmas por 30 días en filas cálidas del ajuste
 WARM = 3.0           # °C
 
 
-def run_one(scenario: str, seed: int, days: int) -> list[dict]:
-    d = generate(scenario, seed, days=days)
+def run_one(scenario: str, seed: int, days: int, severity: str = "normal") -> list[dict]:
+    d = generate(scenario, seed, days=days, severity=severity)
     n = len(d.va)
     cut = int(TRAIN_FRAC * n)
     tr = slice(0, cut)
@@ -43,16 +43,16 @@ def run_one(scenario: str, seed: int, days: int) -> list[dict]:
         m = cls().fit(d.va[tr], vb_fit)
         p = m.run(d.va, d.vb)
         z = p.z(d.vb)
-        stat = cusum(z)
-        h = calibrate(stat[:cut], (warm & ok & ~d.icing)[:cut], FA_TARGET)
+        h = calibrate(z[:cut], (warm & ok & ~d.icing)[:cut], FA_TARGET)
+        sig = signals(z, h)
         err = (d.vb - p.pred)[clean_test]
-        ev = score_events(stat, h, d.events, cut, n)
+        ev = score_events(sig, d.events, cut, n)
         out.append({
             "scenario": scenario, "seed": seed, "method": name,
             "rmse_clean": float(np.sqrt(np.nanmean(err ** 2))),
             "h": h,
-            "fa_warm_test": false_alarm_rate(stat, h, test & warm & ok & ~d.icing),
-            "fa_cold_test": false_alarm_rate(stat, h, test & ~warm & ok & ~d.icing),
+            "fa_warm_test": false_alarm_rate(sig, test & warm & ok & ~d.icing),
+            "fa_cold_test": false_alarm_rate(sig, test & ~warm & ok & ~d.icing),
             "n_events": int(len(ev)),
             "detected": int(ev["detected"].sum()) if len(ev) else 0,
             "before_stop": int(ev["before_stop"].sum()) if len(ev) else 0,
@@ -108,24 +108,28 @@ def main():
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--days", type=int, default=365)
     ap.add_argument("--scenarios", nargs="*", default=list(SCENARIOS))
-    ap.add_argument("--out", default="results/metrics/bench_synthetic_v1.json")
+    ap.add_argument("--severity", choices=["normal", "leve"], default="normal")
+    ap.add_argument("--out", default=None)
     a = ap.parse_args()
     rows = []
     for sc in a.scenarios:
         for seed in range(a.seeds):
-            rows += run_one(sc, seed, a.days)
+            rows += run_one(sc, seed, a.days, a.severity)
             print(sc, seed, "ok", flush=True)
     df = pd.DataFrame(rows)
+    out = a.out or ("results/metrics/bench_synthetic_v1.json" if a.severity == "normal"
+                    else "results/metrics/bench_synthetic_v2_leve.json")
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
                             text=True).stdout.strip()
     payload = {
         "provenance": {"git_commit": commit, "seeds": a.seeds, "days": a.days,
-                       "train_frac": TRAIN_FRAC, "fa_target_per_30d": FA_TARGET},
+                       "train_frac": TRAIN_FRAC, "fa_target_per_30d": FA_TARGET,
+                       "severity": a.severity},
         "summary": summarize(df),
         "runs": df.to_dict(orient="records"),
     }
-    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.out).write_text(json.dumps(payload, indent=2, ensure_ascii=False, default=float))
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text(json.dumps(payload, indent=2, ensure_ascii=False, default=float))
     print(json.dumps(payload["summary"], indent=2, ensure_ascii=False))
 
 

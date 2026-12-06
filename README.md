@@ -48,6 +48,17 @@ y su tasa de falsas alarmas cálidas en la prueba no supera 1,5 veces la del mej
 Lo esperado: **no** vencer en `estacionario`, y vencer en `deriva`, `escalon` o `sombra`. Si
 vence en `estacionario`, hay un error en el banco, no una virtud del Kalman.
 
+### Criterio v2: frenadas leves (fijado el 2026-12-06, antes de correrlo)
+
+Al depurar el v1 se vio que sus frenadas son tan marcadas que todos los métodos las avisan
+antes de la detención: la métrica principal se satura y no puede separar métodos. El v1 se corre
+y se publica igual, tal como estaba escrito.
+
+El v2 cambia **solo las frenadas** (`--severity leve`): rampa de 3–24 h hasta 85–97 % del valor,
+sin detención. **Métrica principal:** frenadas avisadas **antes de que termine la rampa**.
+Mismos escenarios, semillas, reglas y regla de victoria que el v1. Resultados en
+`results/metrics/bench_synthetic_v2_leve.json`.
+
 Lo sintético solo dice si la idea tiene sentido. La prueba que vale es con datos reales
 (ver «Datos reales»).
 

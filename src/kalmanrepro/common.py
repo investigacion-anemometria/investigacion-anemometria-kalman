@@ -31,18 +31,45 @@ def valid_rows(va, vb) -> np.ndarray:
     return np.isfinite(va) & np.isfinite(vb) & (va >= MIN_SPEED)
 
 
-def fit_variance_model(res: np.ndarray, x: np.ndarray) -> tuple[float, float]:
-    """Máxima verosimilitud de ``var = s0² + (s1·x)²`` para residuos ``res`` de media 0."""
+GATE = 4.0
+
+
+def truncated_nll(e: np.ndarray, var: np.ndarray, limit: float = GATE) -> float:
+    """Log-verosimilitud gaussiana negativa media, con ``z²`` truncado en ``limit²``.
+
+    Es la versión robusta de la verosimilitud: una fila con hielo que se coló en el ajuste
+    pesa lo mismo que cualquier fila rechazada por la puerta, no cientos de veces más.
+    """
+    ok = np.isfinite(e) & np.isfinite(var)
+    z2 = np.minimum(e[ok] ** 2 / var[ok], limit ** 2)
+    return 0.5 * float(np.mean(np.log(var[ok]) + z2)) if ok.any() else np.inf
+
+
+def fit_variance_model(res: np.ndarray, x: np.ndarray, limit: float = GATE) -> tuple[float, float]:
+    """``var = s0² + (s1·x)²`` para residuos de media 0, por verosimilitud truncada."""
     ok = np.isfinite(res) & np.isfinite(x)
-    r2, x2 = res[ok] ** 2, x[ok] ** 2
+    r, xx = res[ok], x[ok]
 
     def nll(theta):
-        s = np.exp(2 * theta[0]) + np.exp(2 * theta[1]) * x2
-        return 0.5 * float(np.mean(np.log(s) + r2 / s))
+        s = np.exp(2 * theta[0]) + np.exp(2 * theta[1]) * xx ** 2
+        return truncated_nll(r, s, limit)
 
-    sd = float(np.std(res[ok]))
+    sd = float(np.median(np.abs(r))) / 0.6745
     best = minimize(nll, [np.log(sd / 2), np.log(0.01)], method="Nelder-Mead")
     return float(np.exp(best.x[0])), float(np.exp(best.x[1]))
+
+
+def robust_line(va, vb, limit: float = GATE, iters: int = 4):
+    """Recta por mínimos cuadrados descartando en cada vuelta las filas con ``|z| > limit``."""
+    ok = valid_rows(va, vb)
+    keep = ok.copy()
+    for _ in range(iters):
+        slope, icpt = np.polyfit(va[keep], vb[keep], 1)
+        res = vb - (slope * va + icpt)
+        s0, s1 = fit_variance_model(res[ok], va[ok], limit)
+        z = np.abs(res) / np.sqrt(s0 ** 2 + (s1 * va) ** 2)
+        keep = ok & (z <= limit)
+    return float(slope), float(icpt), s0, s1
 
 
 class Gate:

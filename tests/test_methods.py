@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from kalmanrepro import FixedOLS, KalmanTVR, RollingOLS
-from kalmanrepro.detection import calibrate, cusum, false_alarm_rate, score_events
+from kalmanrepro.detection import calibrate, episodes, false_alarm_rate, score_events, signals
 from kalmanrepro.kalman import KFParams, _kf_pass
 from kalmanrepro.synthetic import generate
 
@@ -46,19 +46,35 @@ def test_predictions_are_causal():
 def test_cusum_and_calibration():
     rng = np.random.default_rng(1)
     z = rng.normal(0, 1, 20000)
-    stat = cusum(z)
     mask = np.ones_like(z, dtype=bool)
-    h = calibrate(stat, mask, 1.0)
-    assert false_alarm_rate(stat, h, mask) <= 1.0
+    h = calibrate(z, mask, 1.0)
+    assert false_alarm_rate(signals(z, h), mask) <= 1.0
 
 
-def test_alarm_already_on_does_not_count():
-    stat = np.zeros(100)
-    stat[10:60] = 10
+def test_cusum_restarts_after_signal():
+    # Tras una frenada larga, la siguiente tiene que poder detectarse.
+    z = np.zeros(3000)
+    z[100:400] = -30
+    z[2000:2050] = -30
+    starts = [s for s, _ in episodes(signals(z, 5.0))]
+    assert starts == [100, 2000]
+
+
+def test_episode_already_on_does_not_count():
+    sig = np.zeros(100, dtype=bool)
+    sig[10:60] = True
     ev = pd.DataFrame([{"onset": 20, "stop": 30, "end": 50, "cup": "b"}])
-    assert not score_events(stat, 5, ev, 0, 100)["detected"].iloc[0]
-    stat[10:20] = 0
-    assert score_events(stat, 5, ev, 0, 100)["detected"].iloc[0]
+    assert not score_events(sig, ev, 0, 100)["detected"].iloc[0]
+    sig[10:20] = False
+    assert score_events(sig, ev, 0, 100)["detected"].iloc[0]
+
+
+def test_kalman_fit_ignores_leaked_icing():
+    # Filas con hielo coladas en el ajuste no deben inflar la deriva estimada.
+    va, vb = _pair(5000)
+    vb[1000:1150] = 0.25
+    m = KalmanTVR().fit(va, vb)
+    assert m.params.q_alpha < 1e-7
 
 
 def test_synthetic_events_are_cold():

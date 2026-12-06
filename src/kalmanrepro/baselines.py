@@ -9,7 +9,8 @@
   la ventana aprendería la frenada.
 
 La varianza de los tres usa el mismo modelo que el Kalman, ``s0² + (s1·v_a)²``, ajustado
-sobre sus residuos en el tramo de ajuste.
+sobre sus residuos en el tramo de ajuste. Todos los ajustes son **robustos** (verosimilitud
+truncada en ``|z| = 4``, como la puerta): una fila con hielo colada en el ajuste no lo arrastra.
 """
 
 from __future__ import annotations
@@ -19,7 +20,8 @@ from collections import deque
 
 import numpy as np
 
-from .common import MIN_SPEED, Gate, Prediction, fit_variance_model, valid_rows
+from .common import (GATE, MIN_SPEED, Gate, Prediction, fit_variance_model, robust_line,
+                     truncated_nll, valid_rows)
 
 
 class Identity:
@@ -39,10 +41,7 @@ class FixedOLS:
     name = "ols_fija"
 
     def fit(self, va, vb):
-        ok = valid_rows(va, vb)
-        self.slope, self.intercept = np.polyfit(va[ok], vb[ok], 1)
-        res = vb[ok] - (self.slope * va[ok] + self.intercept)
-        self.s0, self.s1 = fit_variance_model(res, va[ok])
+        self.slope, self.intercept, self.s0, self.s1 = robust_line(va, vb)
         return self
 
     def run(self, va, vb) -> Prediction:
@@ -100,15 +99,14 @@ class RollingOLS:
 
     def fit(self, va, vb):
         ok = valid_rows(va, vb)
+        # La puerta necesita una escala de ruido: se toma la de la recta fija robusta.
+        *_, g0, g1 = robust_line(va, vb)
         best = None
         for w in self.WINDOWS:
-            pred = _rolling_pass(va, vb, w, 1.0, 0.0)
+            pred = _rolling_pass(va, vb, w, g0, g1, Gate(self.gate, max_rejected=self.gate_max))
             res = (vb - pred)[ok]
             s0, s1 = fit_variance_model(res, va[ok])
-            r = res[np.isfinite(res)]
-            x = va[ok][np.isfinite(res)]
-            s = s0 ** 2 + (s1 * x) ** 2
-            nll = 0.5 * float(np.mean(np.log(s) + r * r / s))
+            nll = truncated_nll(res, s0 ** 2 + (s1 * va[ok]) ** 2)
             if best is None or nll < best[0]:
                 best = (nll, w, s0, s1)
         _, self.window, self.s0, self.s1 = best

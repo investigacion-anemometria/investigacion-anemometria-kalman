@@ -15,6 +15,9 @@ Las frenadas solo ocurren con frío (``T < 0,5 °C``) y viento (``v > 4 m/s``). 
 cazoleta afectada en rampa durante 1–12 h hasta 50–90 % de su valor; la mitad termina detenida
 en el offset (0,25 m/s) durante 2–24 h, y se recupera en 1 h. Puede tocar a cualquiera de las
 dos cazoletas.
+
+Con ``severity="leve"`` (criterio v2) la frenada es sutil: rampa de 3–24 h hasta 85–97 % del
+valor, nunca se detiene. ``stop`` es entonces el fin de la rampa.
 """
 
 from __future__ import annotations
@@ -50,9 +53,12 @@ def _ar1(rng, n, phi, sd):
     return out
 
 
-def generate(scenario: str, seed: int, days: int = 365, n_events: int = 18) -> SyntheticPair:
+def generate(scenario: str, seed: int, days: int = 365, n_events: int = 18,
+             severity: str = "normal") -> SyntheticPair:
     if scenario not in SCENARIOS:
         raise ValueError(f"escenario desconocido: {scenario}")
+    if severity not in ("normal", "leve"):
+        raise ValueError(f"severidad desconocida: {severity}")
     rng = np.random.default_rng(seed)
     n = days * PER_DAY
     t = np.arange(n)
@@ -97,6 +103,10 @@ def generate(scenario: str, seed: int, days: int = 365, n_events: int = 18) -> S
         ramp = int(rng.uniform(1, 12) * 6)
         floor = rng.uniform(0.5, 0.9)
         stopped = rng.random() < 0.5
+        if severity == "leve":
+            ramp = int(rng.uniform(3, 24) * 6)
+            floor = rng.uniform(0.85, 0.97)
+            stopped = False
         hold = int(rng.uniform(2, 24) * 6)
         stop = s + ramp
         end = stop + hold + 6
