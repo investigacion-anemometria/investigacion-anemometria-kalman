@@ -62,6 +62,29 @@ sin detención. **Métrica principal:** frenadas avisadas **antes de que termine
 Mismos escenarios, semillas, reglas y regla de victoria que el v1. Resultados en
 `results/metrics/bench_synthetic_v2_leve.json`.
 
+### Criterio v3: banco realista (fijado el 2026-12-06, antes de correrlo)
+
+El v1 y el v2 no se parecen a los datos reales en lo que más importa (ver
+[`docs/realismo-sintetico.md`](docs/realismo-sintetico.md)): la gemela casi siempre se congela
+también, el frenado previo dura alrededor de una hora y la referencia útil es un ultrasónico a
+otra altura, con un cociente que cambia con la estabilidad del aire. El v3
+(`src/kalmanrepro/synthetic_real.py`, `scripts/bench_realistic.py`) incorpora eso.
+
+- **Dos referencias**, cada una un banco aparte: `ultrasonico` (`v_a` = ultrasónico) y
+  `gemela` (`v_a` = la otra cazoleta del par).
+- **Dos escenarios:** `realista` (ultrasónico siempre disponible) y `realista_huecos`
+  (le falta ~60 % del tiempo, en bloques de días).
+- **Métrica principal:** frenadas avisadas **antes de la detención**, es decir, un episodio que
+  empieza durante la hora de frenado previo. Secundarias: frenadas detectadas en algún momento,
+  detectadas cuando la gemela también se congeló, falsas alarmas fuera de todo hielo y alarmas
+  durante hielo parcial (que no se cuentan como falsas ni como aciertos).
+- **Regla de victoria:** la misma del v1, por referencia y escenario.
+
+**Lo esperado:** con la gemela, todos los métodos quedan ciegos en la mayoría de las frenadas.
+Con el ultrasónico, el Kalman y la OLS móvil siguen la cizalladura y tienen menos falsas
+alarmas que la identidad y la recta fija. El Kalman no supera a la OLS móvil en la métrica
+principal. Si el v3 lo contradice, se informa como está.
+
 Lo sintético solo dice si la idea tiene sentido. La prueba que vale es con datos reales
 (ver «Datos reales»).
 
@@ -84,9 +107,10 @@ corre el análisis, y aquí solo se suben cifras agregadas, si se decide publica
 ## Estructura
 
 ```
-src/kalmanrepro/   common.py (interfaz), baselines.py, kalman.py, detection.py, synthetic.py
-scripts/           bench_synthetic.py, diag_cold_false_alarms.py
-docs/              resultados-sintetico.md
+src/kalmanrepro/   common.py (interfaz), baselines.py, kalman.py, detection.py, synthetic.py,
+                   synthetic_real.py
+scripts/           bench_synthetic.py, bench_realistic.py, diag_cold_false_alarms.py
+docs/              resultados-sintetico.md, realismo-sintetico.md
 tests/
 results/metrics/
 ```

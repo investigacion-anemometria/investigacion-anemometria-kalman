@@ -81,3 +81,14 @@ def test_synthetic_events_are_cold():
     d = generate("estacionario", 0, days=200)
     assert len(d.events) > 0
     assert (d.temp[d.events["onset"]] < 0.5).all()
+
+
+def test_realistic_generator_matches_design():
+    from kalmanrepro.synthetic_real import generate_realistic
+
+    d = generate_realistic("realista_huecos", 0, days=365)
+    assert len(d.events) > 5
+    assert ((d.events["stop"] - d.events["onset"]) == 6).all()
+    assert (d.cup[d.events["stop"]] < 0.35).all()          # detenida en el offset
+    assert 0.5 < np.isnan(d.us).mean() < 0.75
+    assert ((d.temp[d.events["onset"]] > -4) & (d.temp[d.events["onset"]] < 1)).all()
