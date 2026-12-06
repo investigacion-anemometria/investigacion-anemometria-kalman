@@ -1,18 +1,21 @@
 """Generador v3 «realista»: una cazoleta, su gemela y un ultrasónico a otra altura.
 
 Los órdenes de magnitud salen de lo observado en torres de medición reales con pares
-redundantes de cazoletas y ultrasónicos calefaccionados (ver ``docs/realismo-sintetico.md``).
-No reproduce ninguna torre en particular.
+redundantes de cazoletas y ultrasónicos (ver ``docs/realismo-sintetico.md``). No reproduce
+ninguna torre en particular.
 
 Lo que cambia respecto del v1/v2 (``synthetic.py``):
 
-- **Referencia ultrasónica.** El ultrasónico no se congela, pero está a otra altura: el
+- **Referencia ultrasónica.** Aquí el ultrasónico no se congela (en las torres no está
+  probado), pero está a otra altura: el
   cociente cazoleta/ultrasónico depende de la cizalladura, que cambia con la estabilidad del
   aire (ciclo diario más un proceso lento).
 - **La gemela también se congela** en la mayoría de las frenadas (``p_twin``), con su propio
   desfase y duración. Comparar contra la gemela queda ciego en esos casos.
 - **Frenado previo corto:** nada hasta la última hora; en ella la cazoleta baja a ~0,89 de su
   valor y después se detiene en el offset de su función de transferencia (0,21–0,34 m/s).
+  En las torres ese frenado aparece en algo más de la mitad de las detenciones; el v3 se lo
+  pone a todas, así que su aviso previo es optimista.
 - **Detención** log-normal, mediana 3,5 h, recortada a 45 h.
 - **Hielo parcial sin detención:** horas frías y húmedas con la cazoleta al 0,89–0,92 de su
   valor. No es una frenada, pero tampoco es «normal»: se reporta aparte.

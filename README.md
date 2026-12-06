@@ -9,9 +9,10 @@
 >   ([`docs/resultados-realista.md`](docs/resultados-realista.md)).
 > - Control v4: detectar la detención en el acto es mérito del blanqueo; avisar en la hora
 >   previa es mérito del Kalman ([`docs/resultados-blanqueo.md`](docs/resultados-blanqueo.md)).
-> - Diagnóstico real, exploratorio, una torre: con el ultrasónico, el Kalman detecta 12 de 18
->   detenciones en la primera hora con las menores falsas alarmas frías. El aviso previo no se
->   puede juzgar todavía; con la gemela, todos quedan casi ciegos
+> - Diagnóstico real, exploratorio, una torre (**corregido**): las detenciones de prueba son 4
+>   episodios, no 18 independientes, y dos eran fallas sin hielo. Por episodio, el Kalman detecta
+>   en la primera hora 1 de 4 y un lineal blanqueado 4 de 4. Ningún método avisa antes; con la
+>   gemela, todos quedan casi ciegos
 >   ([`docs/resultados-reales-diagnostico.md`](docs/resultados-reales-diagnostico.md)).
 
 ¿Un filtro de Kalman detecta antes que los métodos lineales el frenado de una cazoleta,
@@ -114,6 +115,27 @@ residuos, cosa que se le puede hacer a cualquier método.
 
 Lo sintético solo dice si la idea tiene sentido. La prueba que vale es con datos reales
 (ver «Datos reales»).
+
+### Antes de fijar un criterio v5 con datos reales
+
+La revisión del diagnóstico real (2026-12-06,
+[`docs/resultados-reales-diagnostico.md`](docs/resultados-reales-diagnostico.md), «Corrección»)
+dejó estas condiciones para el v5:
+
+- **La unidad es el episodio, no la cazoleta.** Varias cazoletas detenidas a la vez son un solo
+  evento meteorológico; sumarlas infla el n y lo vuelve dependiente.
+- **Fuera las fallas.** Una detención con más de `--warm` °C, o dentro de una falla conocida de
+  la cazoleta, no es hielo (`--exclude`).
+- **Decir qué sonda da la temperatura** de las filas cálidas. Una sonda cerca del suelo, con
+  sesgo frío, cambia qué filas entran al ajuste.
+- **Rivales que valgan.** Detectar la detención en el acto no tiene mérito: una regla trivial
+  (desvío 0 y valor en el offset) la marca en la primera fila. Con el ultrasónico de
+  referencia, la identidad del Anexo K tampoco es un rival: está pensada para dos cazoletas a la
+  misma altura. El Kalman tiene que ganar **avisando antes**, contra la OLS móvil blanqueada y
+  contra los detectores de hielo que ya existan para la torre, con la misma tolerancia a falsas
+  alarmas.
+- **Datos reservados de verdad:** un invierno o una torre que nadie haya mirado con ningún
+  detector, elegido antes de correr.
 
 ## Uso
 
