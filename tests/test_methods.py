@@ -92,3 +92,18 @@ def test_realistic_generator_matches_design():
     assert (d.cup[d.events["stop"]] < 0.35).all()          # detenida en el offset
     assert 0.5 < np.isnan(d.us).mean() < 0.75
     assert ((d.temp[d.events["onset"]] > -4) & (d.temp[d.events["onset"]] < 1)).all()
+
+
+def test_prewhiten_removes_ar1():
+    from kalmanrepro.detection import ar1_coefficient, prewhiten
+
+    rng = np.random.default_rng(3)
+    z = np.empty(20000)
+    z[0] = 0
+    for i in range(1, len(z)):
+        z[i] = 0.8 * z[i - 1] + rng.normal(0, 0.6)
+    mask = np.ones_like(z, dtype=bool)
+    phi = ar1_coefficient(z, mask)
+    assert abs(phi - 0.8) < 0.02
+    e = prewhiten(z, phi)
+    assert abs(ar1_coefficient(e, mask)) < 0.03

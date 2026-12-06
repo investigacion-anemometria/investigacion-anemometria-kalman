@@ -90,6 +90,22 @@ Con el ultrasónico, el Kalman y la OLS móvil siguen la cizalladura y tienen me
 alarmas que la identidad y la recta fija. El Kalman no supera a la OLS móvil en la métrica
 principal. Si el v3 lo contradice, se informa como está.
 
+### Criterio v4: control con residuos blanqueados (fijado el 2026-12-06, antes de correrlo)
+
+En el v3 el Kalman gana porque sus residuos no tienen autocorrelación y los de los lineales sí
+(0,6–0,8 a 10 min). El v4 pregunta si eso es mérito del Kalman o de **blanquear** los
+residuos, cosa que se le puede hacer a cualquier método.
+
+- **Blanqueo:** `e_t = (z_t − φ·z_{t−1}) / √(1 − φ²)`, con `φ` = autocorrelación a un paso de
+  `z` en las filas cálidas y limpias del ajuste, **por método**. El CUSUM corre sobre `e`. Se
+  marca con el sufijo `+bl`.
+- **Mismo banco** que el v3 (`realista`, ultrasónico y gemela, 10 semillas), mismas métricas.
+- **Comparación principal:** el Kalman sin blanquear contra el mejor de `identidad+bl`,
+  `ols_fija+bl` y `ols_movil+bl`, con la regla de victoria del v1.
+- **Lo esperado:** no se sabe. Blanquear baja el umbral de los lineales, pero también atenúa un
+  escalón sostenido, como una detención, por un factor `1 − φ`. Si el mejor lineal blanqueado
+  alcanza al Kalman, la ventaja del v3 es de blanqueo y no de Kalman.
+
 Lo sintético solo dice si la idea tiene sentido. La prueba que vale es con datos reales
 (ver «Datos reales»).
 

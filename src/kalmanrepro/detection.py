@@ -32,6 +32,26 @@ def signals(z: np.ndarray, h: float, k: float = 0.5) -> np.ndarray:
     return out
 
 
+def ar1_coefficient(z: np.ndarray, mask: np.ndarray) -> float:
+    """Autocorrelación a un paso de ``z`` usando solo pares de filas consecutivas en ``mask``."""
+    a, b = z[:-1], z[1:]
+    ok = mask[:-1] & mask[1:] & np.isfinite(a) & np.isfinite(b)
+    if ok.sum() < 10:
+        return 0.0
+    return float(np.clip(np.corrcoef(a[ok], b[ok])[0, 1], 0.0, 0.99))
+
+
+def prewhiten(z: np.ndarray, phi: float) -> np.ndarray:
+    """Residuo de un AR(1): ``(z_t − φ·z_{t−1}) / √(1 − φ²)``.
+
+    Si falta ``z_{t−1}``, se usa ``z_t`` sin restar nada. Un escalón sostenido queda atenuado
+    por ``1 − φ`` después de la primera fila: es el precio del blanqueo.
+    """
+    prev = np.concatenate([[np.nan], z[:-1]])
+    e = (z - phi * np.where(np.isfinite(prev), prev, 0.0)) / np.sqrt(1 - phi ** 2)
+    return np.where(np.isfinite(prev), e, z)
+
+
 def episodes(flag: np.ndarray, merge_gap: int = 6) -> list[tuple[int, int]]:
     """Corridas de ``True`` como ``(inicio, fin_exclusivo)``, uniendo huecos de hasta
     ``merge_gap`` filas."""
