@@ -9,6 +9,10 @@
 >   ([`docs/resultados-realista.md`](docs/resultados-realista.md)).
 > - Control v4: detectar la detención en el acto es mérito del blanqueo; avisar en la hora
 >   previa es mérito del Kalman ([`docs/resultados-blanqueo.md`](docs/resultados-blanqueo.md)).
+> - Diagnóstico real, exploratorio, una torre: con el ultrasónico, el Kalman detecta 12 de 18
+>   detenciones en la primera hora con las menores falsas alarmas frías. El aviso previo no se
+>   puede juzgar todavía; con la gemela, todos quedan casi ciegos
+>   ([`docs/resultados-reales-diagnostico.md`](docs/resultados-reales-diagnostico.md)).
 
 ¿Un filtro de Kalman detecta antes que los métodos lineales el frenado de una cazoleta,
 comparándola con su gemela del mismo par redundante?
@@ -135,7 +139,7 @@ src/kalmanrepro/   common.py (interfaz), baselines.py, kalman.py, detection.py, 
 scripts/           bench_synthetic.py, bench_realistic.py, diag_cold_false_alarms.py,
                    diag_real_pair.py (datos reales: solo cifras agregadas, no commitear la salida)
 docs/              resultados-sintetico.md, realismo-sintetico.md, resultados-realista.md,
-                   resultados-blanqueo.md
+                   resultados-blanqueo.md, resultados-reales-diagnostico.md
 tests/
 results/metrics/
 ```
