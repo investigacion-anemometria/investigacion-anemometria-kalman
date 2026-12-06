@@ -7,6 +7,8 @@
 >   de la detención y detecta la detención en el acto, porque deja residuos blancos. Falta un
 >   control con lineales blanqueados y la prueba con datos reales
 >   ([`docs/resultados-realista.md`](docs/resultados-realista.md)).
+> - Control v4: detectar la detención en el acto es mérito del blanqueo; avisar en la hora
+>   previa es mérito del Kalman ([`docs/resultados-blanqueo.md`](docs/resultados-blanqueo.md)).
 
 ¿Un filtro de Kalman detecta antes que los métodos lineales el frenado de una cazoleta,
 comparándola con su gemela del mismo par redundante?
@@ -130,8 +132,10 @@ corre el análisis, y aquí solo se suben cifras agregadas, si se decide publica
 ```
 src/kalmanrepro/   common.py (interfaz), baselines.py, kalman.py, detection.py, synthetic.py,
                    synthetic_real.py
-scripts/           bench_synthetic.py, bench_realistic.py, diag_cold_false_alarms.py
-docs/              resultados-sintetico.md, realismo-sintetico.md, resultados-realista.md
+scripts/           bench_synthetic.py, bench_realistic.py, diag_cold_false_alarms.py,
+                   diag_real_pair.py (datos reales: solo cifras agregadas, no commitear la salida)
+docs/              resultados-sintetico.md, realismo-sintetico.md, resultados-realista.md,
+                   resultados-blanqueo.md
 tests/
 results/metrics/
 ```
