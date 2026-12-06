@@ -34,7 +34,9 @@ def score(sig, events, lo, hi):
             continue
         inside = starts[(starts >= ev.onset) & (starts < ev.end)]
         rows.append({"detected": len(inside) > 0,
-                     "before_stop": bool(len(inside) and inside[0] <= ev.stop),
+                     # Estrictamente antes: la fila de la detención ya no es aviso previo.
+                     "before_stop": bool(len(inside) and inside[0] < ev.stop),
+                     "at_stop": bool(len(inside) and inside[0] == ev.stop),
                      "delay_h": (inside[0] - ev.stop) / 6.0 if len(inside) else np.nan,
                      "twin_iced": ev.twin_iced})
     return pd.DataFrame(rows)
@@ -71,6 +73,8 @@ def run_one(scenario, seed, days):
                 "n_events": int(len(ev)),
                 "detected": int(ev["detected"].sum()) if len(ev) else 0,
                 "before_stop": int(ev["before_stop"].sum()) if len(ev) else 0,
+                "at_stop": int(ev["at_stop"].sum()) if len(ev) else 0,
+                "h": h,
                 "detected_twin_iced": int(ev.loc[ev.twin_iced, "detected"].sum()) if len(ev) else 0,
                 "n_twin_iced": int(ev["twin_iced"].sum()) if len(ev) else 0,
                 "median_delay_from_stop_h": (float(ev["delay_h"].median())
@@ -84,7 +88,7 @@ def summarize(df):
     linear = ["identidad", "ols_fija", "ols_movil"]
     summary = {}
     for (sc, ref), g in df.groupby(["scenario", "reference"]):
-        tot = g.groupby("method")[["before_stop", "detected", "n_events", "detected_twin_iced",
+        tot = g.groupby("method")[["before_stop", "at_stop", "detected", "n_events", "detected_twin_iced",
                                    "n_twin_iced"]].sum()
         tab = g.pivot(index="seed", columns="method", values="before_stop")
         best = max(linear, key=lambda k: (tot.loc[k, "before_stop"], tot.loc[k, "detected"]))
@@ -93,7 +97,9 @@ def summarize(df):
         n = tab.shape[0]
         summary[f"{sc}/{ref}"] = {
             "before_stop_rate": (tot["before_stop"] / tot["n_events"]).round(3).to_dict(),
+            "at_stop_rate": (tot["at_stop"] / tot["n_events"]).round(3).to_dict(),
             "detected_rate": (tot["detected"] / tot["n_events"]).round(3).to_dict(),
+            "h_median": g.groupby("method")["h"].median().round(1).to_dict(),
             "detected_rate_twin_iced": (tot["detected_twin_iced"] / tot["n_twin_iced"]).round(3).to_dict(),
             "median_delay_from_stop_h": g.groupby("method")["median_delay_from_stop_h"].median().round(2).to_dict(),
             "fa_test_median": fa.round(2).to_dict(),
