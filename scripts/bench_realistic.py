@@ -132,6 +132,7 @@ def summarize(df, linear=("identidad", "ols_fija", "ols_movil")):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=10)
+    ap.add_argument("--seed-start", type=int, default=0, help="para repartir semillas entre procesos")
     ap.add_argument("--days", type=int, default=365)
     ap.add_argument("--scenarios", nargs="*", default=list(REAL_SCENARIOS))
     ap.add_argument("--prewhiten", action="store_true",
@@ -140,7 +141,7 @@ def main():
     a = ap.parse_args()
     rows = []
     for sc in a.scenarios:
-        for seed in range(a.seeds):
+        for seed in range(a.seed_start, a.seed_start + a.seeds):
             rows += run_one(sc, seed, a.days, ("raw", "bl") if a.prewhiten else ("raw",))
             print(sc, seed, "ok", flush=True)
     df = pd.DataFrame(rows)
