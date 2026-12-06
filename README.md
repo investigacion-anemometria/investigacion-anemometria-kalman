@@ -1,7 +1,12 @@
 # investigacion-anemometria-kalman
 
-> **Resultado (2026-12-06):** en el banco sintético, el Kalman **no vence** a los métodos
-> lineales; empata con la OLS móvil. Ver [`docs/resultados-sintetico.md`](docs/resultados-sintetico.md).
+> **Resultados (2026-12-06):**
+> - Bancos v1 y v2, poco realistas: el Kalman **no vence**; empata con la OLS móvil
+>   ([`docs/resultados-sintetico.md`](docs/resultados-sintetico.md)).
+> - Banco v3 realista: vence en 1 de 3 bancos por la regla fijada. Es el único que avisa antes
+>   de la detención y detecta la detención en el acto, porque deja residuos blancos. Falta un
+>   control con lineales blanqueados y la prueba con datos reales
+>   ([`docs/resultados-realista.md`](docs/resultados-realista.md)).
 
 ¿Un filtro de Kalman detecta antes que los métodos lineales el frenado de una cazoleta,
 comparándola con su gemela del mismo par redundante?
@@ -110,7 +115,7 @@ corre el análisis, y aquí solo se suben cifras agregadas, si se decide publica
 src/kalmanrepro/   common.py (interfaz), baselines.py, kalman.py, detection.py, synthetic.py,
                    synthetic_real.py
 scripts/           bench_synthetic.py, bench_realistic.py, diag_cold_false_alarms.py
-docs/              resultados-sintetico.md, realismo-sintetico.md
+docs/              resultados-sintetico.md, realismo-sintetico.md, resultados-realista.md
 tests/
 results/metrics/
 ```
